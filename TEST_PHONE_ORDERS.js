@@ -1,0 +1,11 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),os=require('node:os'),path=require('node:path');
+vm.runInThisContext(fs.readFileSync('PhoneOrders.js','utf8'));
+(async()=>{const P=PhoneOrderProtocol,p=P.pair(JSON.stringify({Url:'https://example.workers.dev/',Auth:Buffer.alloc(32).toString('base64'),Key:Buffer.alloc(32,2).toString('base64'),Owner:123,Access:Buffer.alloc(32).toString('base64')}));
+assert.throws(()=>P.pair(JSON.stringify({...p,Url:'http://example.com/'})));
+assert.throws(()=>P.order(p,{Target:123,Count:20,Pay:0,Reference:'',Joined:true}));
+assert.throws(()=>P.order(p,{Target:456,Count:20,Pay:0,Reference:'',Joined:false}));
+const o=P.order(p,{Target:456,Count:20,Pay:225000,Reference:'fixture',Joined:true}),a=await P.seal(p,o),b=await P.seal(p,o);
+assert.notEqual(a.Iv,b.Iv);assert.notEqual(a.Data,b.Data);
+const key=await crypto.subtle.importKey('raw',Buffer.alloc(32,2),'AES-GCM',false,['decrypt']);const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:Buffer.from(a.Iv,'base64'),additionalData:new TextEncoder().encode(o.Id)},key,Buffer.from(a.Data,'base64'));assert.equal(JSON.parse(new TextDecoder().decode(plain)).Target,456);
+const fixture=path.join(os.tmpdir(),'commander-phone-test-envelope.json');fs.writeFileSync(fixture,JSON.stringify(a));console.log('PHONE PROTOCOL PASSED: pairing, no self-target, explicit join, randomized AES-GCM and decrypt. Cross-language fixture: '+fixture);
+})().catch(e=>{console.error(e);process.exitCode=1});

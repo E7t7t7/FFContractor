@@ -1,3 +1,11 @@
+## v0.9.8 — Private manual orders for the home PC
+
+- Added Home PC tab: pair a Torn account, enter target ID/loss count/optional cash price and reference after joining the external contract manually.
+- AES-256-GCM encrypted orders with independent mailbox bearer; no Torn, Discord or FFScouter key reaches the relay.
+- Durable pending ID/envelope enables duplicate-safe retries, import receipts and explicit expired-order recovery. Pairing stays private on the local device; no automatic cloud credential sync.
+- Existing standalone mobile FFScouter workflow and original update URL retained.
+- Tests: userscript regression, mobile core/host, real browser launcher/manual-order form, cross-language C# decryption and mocked relay idempotency. No live contracts, fights, medical consumption or actual iPhone verification. Requires separately deployed HTTPS relay and an armed online Commander; not deployed by this release.
+
 # v0.9.7 — 2026-11-17
 - Add Run losses on this phone to active phone claims, leading directly to Mobile Session.
 - Rename the old manual Attack now link to Open target only, with explicit instructions distinguishing it from a loop start.

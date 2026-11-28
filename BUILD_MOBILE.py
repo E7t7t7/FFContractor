@@ -13,6 +13,7 @@ worker=worker.replace("    setAttackDelay(milliseconds) {","    recoverFromHospi
 worker=worker.replace('\u2019',r'\u2019').replace('\u2018',r'\u2018').replace('\u201c',r'\u201c').replace('\u201d',r'\u201d')
 host=host.replace('/* MOBILE_WORKER */','/* MOBILE_WORKER_BEGIN */\n'+worker+'\n/* MOBILE_WORKER_END */')
 out=base.replace('/* MOBILE_HOST */',host)
+out=out.replace('// ==/UserScript==','// ==/UserScript==\n'+(root/'PhoneOrders.js').read_text(encoding='utf8'),1)
 out=out.replace('// ==/UserScript==','// ==/UserScript==\n'+core,1)
 import hashlib,os,subprocess,tempfile,urllib.request
 compiler=Path(os.environ.get('FF_TYPESCRIPT',str(Path(tempfile.gettempdir())/'ff-typescript-5.9.3.js')))

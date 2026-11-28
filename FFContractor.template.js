@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FFScouter Loss Desk - Torn PDA
 // @namespace    https://ffscouter.com/
-// @version      0.9.7
+// @version      0.9.8
 // @description  FFScouter loss contracts in a lightweight TornPDA chat panel, with payouts and GitHub updates.
 // @homepageURL  https://github.com/E7t7t7/FFContractor
 // @downloadURL  https://raw.githubusercontent.com/E7t7t7/FFContractor/main/FFContractor.user.js
@@ -19,7 +19,7 @@
 // Independent in-page entry point. No credentials or network during startup.
 (function(){
  'use strict';
- var version='0.9.7',old=window.__FFContractorBoot;
+ var version='0.9.8',old=window.__FFContractorBoot;
  if(old&&typeof old.dispose==='function')old.dispose();
  var stopped=false,failure='',stage='script entered',bar=document.createElement('div'),button=document.createElement('button'),info=document.createElement('button');
  bar.id='ffcontractor-entry';bar.setAttribute('data-ff-version',version);
@@ -57,7 +57,7 @@ try {
   'use strict';
   // Keep v0.7's proven plain-DOM launcher bootstrap and reinjection pattern.
   // Position recoverability is handled independently of FFScouter API startup.
-  const VERSION = '0.9.7';
+  const VERSION = '0.9.8';
   const ROOT_URL = 'https://raw.githubusercontent.com/E7t7t7/FFContractor/main/FFContractor.user.js';
   const API = 'https://ffscouter.com/api/v1/losses/seller';
   const ID = 'ffcontractor-launcher';
@@ -413,7 +413,7 @@ try {
     css();
     if(panel && panel.isConnected) return;
     panel=document.createElement('div');panel.id='ffcontractor-panel';
-    panel.innerHTML=`<div class="ff-top"><strong style="flex:1">⚔ FFContractor <span class="ff-small">v${VERSION}</span></strong><button data-action="refresh">↻</button><button data-action="update">⇧</button><button data-action="close">✕</button></div><div class="ff-tabs">${['Overview','Contracts','Mobile Session','Payouts','Settings'].map(x=>`<button data-tab="${x}">${x}</button>`).join('')}</div><div class="ff-scroll"></div>`;
+    panel.innerHTML=`<div class="ff-top"><strong style="flex:1">⚔ FFContractor <span class="ff-small">v${VERSION}</span></strong><button data-action="refresh">↻</button><button data-action="update">⇧</button><button data-action="close">✕</button></div><div class="ff-tabs">${['Overview','Contracts','Home PC','Mobile Session','Payouts','Settings'].map(x=>`<button data-tab="${x}">${x}</button>`).join('')}</div><div class="ff-scroll"></div>`;
     (document.documentElement || document.body).appendChild(panel);
     panel.addEventListener('click', handleClick);
     placePanel();
@@ -423,7 +423,7 @@ try {
     panel.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('current',b.dataset.tab===tab));
     const scroll=panel.querySelector('.ff-scroll');
     const oldScroll=scroll.scrollTop;
-    const mobileDraft=Array.from(panel.querySelectorAll('[id^="ff-mobile-"]')).map(el=>({id:el.id,value:el.value,checked:el.checked}));
+    const mobileDraft=Array.from(panel.querySelectorAll('[id^="ff-mobile-"], [id^="ff-home-"]')).map(el=>({id:el.id,value:el.value,checked:el.checked}));
     let html='';
     if(errorText)html+=`<div class="ff-error">${esc(errorText)}</div>`;
     else if(notice)html+=`<div class="ff-note">${esc(notice)}</div>`;
@@ -443,6 +443,8 @@ try {
       }
       html+='<h3>Recent claims</h3>';
       for(const c of claims.slice(0,10))html+=`<div class="ff-card"><strong>${esc(c.order_number||c.id)}</strong><div class="ff-small">${esc(c.state)} · ${c.slots_delivered||0}/${c.slots_claimed||0} verified · ${money(c.earnings)} · ${esc(c.payment_status||'pending')}</div></div>`;
+     } else if(tab==='Home PC'){
+      html+=`<div class="ff-card"><strong>Manually joined contract → home PC</strong><p class="ff-small">Join the contract in Discord yourself first. This sends an encrypted local order, not an FFScouter claim. Commander must be online, paired and armed. Do not run the same losses on your phone.</p><div>${homePair?'Paired to Torn ID '+homePair.Owner:'Not paired'}</div><textarea id="ff-home-pair" rows="3" placeholder="Paste private pairing JSON from Commander"></textarea><div class="ff-row"><button data-action="home-pair">Save pairing</button><button data-action="home-forget">Remove pairing</button></div></div><div class="ff-card"><label>Torn target player ID<input id="ff-home-target" type="number" min="1"></label><label>Loss count<input id="ff-home-count" type="number" min="1" max="1000" value="10"></label><label>Cash per loss (0 = unknown)<input id="ff-home-pay" type="number" min="0" value="0"></label><label>Contract reference (optional)<input id="ff-home-reference" maxlength="80"></label><label><input id="ff-home-joined" type="checkbox"> I joined externally as the paired Torn account and checked the remaining losses.</label><button data-action="home-send" ${homePending?'disabled':''}>Send order to home PC</button><button data-action="home-retry" ${homePending?'':'disabled'}>Retry same pending order</button><button data-action="home-status">Check import receipt</button><button data-action="home-clear">Clear expired pending order</button><p class="ff-small">Orders expire after one hour. A pending retry keeps the same ID to prevent duplicate orders. Pause / Stop on the PC controls an existing worker.</p></div>`;
     } else if(tab==='Mobile Session'){html+=mobileHtml();
     } else if(tab==='Payouts'){
       const entries=Object.values(currentLedger.claims).sort((a,b)=>(b.claimed_at||0)-(a.claimed_at||0));
@@ -460,7 +462,7 @@ try {
       html+='<div class="ff-card"><a href="https://ffscouter.com/sell-losses">Seller rules / data policy</a> · <a href="https://ffscouter.com/api-docs/guidance">API guidance</a><p class="ff-small">Standalone in TornPDA or optional inside Commander. The desktop can watch NEW claims when explicitly armed; no PC is required for mobile use. Older phone history is not automatically copied. Consider FFScouter premium to support the provider.</p></div>';
       html+='<button data-action="forget">Forget API key</button>';
     }
-    if(!isKey(apiKey)&&tab!=='Settings')html='<div class="ff-note">Add your FFScouter API key in Settings to load contracts.</div>'+html;
+    if(!isKey(apiKey)&&tab!=='Settings'&&tab!=='Home PC')html='<div class="ff-note">Add your FFScouter API key in Settings to load contracts.</div>'+html;
     if(pending())html='<div class="ff-note">A reservation/completion may have succeeded. Refresh claims before retrying. <button data-action="clear-pending">Reviewed claims — clear request guard</button></div>'+html;
     scroll.innerHTML=html;
     for(const draft of mobileDraft){const el=panel.querySelector('#'+draft.id);if(el){el.value=draft.value;el.checked=draft.checked;}}
@@ -590,10 +592,41 @@ try {
     try{const r=await sendHttp('GET',ROOT_URL+'?v='+Date.now(),{Accept:'text/plain'});if(Number(r.status)!==200)throw Error('GitHub HTTP '+r.status);const ver=(String(r.responseText||'').match(/^\/\/\s*@version\s+(\d+(?:\.\d+)*)/m)||[])[1];if(!ver)throw Error('Version header not found');const newer=ver.split('.').some((x,i)=>Number(x)>Number(VERSION.split('.')[i]||0));notice=newer?'GitHub v'+ver+' available. Install through TornPDA script updates.':'Current version: v'+VERSION;}
     catch(e){errorText=String(e.message||e);}render();
   }
+  let homePair=null,homePending=null,homeBusy=false;
+  async function homeAction(action){
+    if(homeBusy)return;homeBusy=true;
+    try{
+      if(action==='home-pair'){
+        if(homePending)throw Error('Retry/reconcile the pending order before changing pairing.');
+        homePair=PhoneOrderProtocol.pair(panel.querySelector('#ff-home-pair').value.trim());await nativeSet('ff-home-pair-v1',homePair);panel.querySelector('#ff-home-pair').value='';notice='Paired. Arm this same account in Commander before sending.';
+      }else if(action==='home-forget'){
+        if(homePending)throw Error('Reconcile the pending order first.');homePair=null;await nativeDelete('ff-home-pair-v1');notice='Home PC pairing removed from this phone.';
+      }else{
+        if(!homePair)throw Error('Paste a private Commander pairing first.');
+        if(action==='home-clear'){
+          if(!homePending||!homePending.ExpiresUtc||Date.now()<Date.parse(homePending.ExpiresUtc))throw Error('Pending order has not expired. Check its import receipt or retry the same order.');homePending=null;await nativeDelete('ff-home-pending-v1');notice='Expired pending order cleared. Review delivered losses on PC before sending another batch.';
+        }else if(action==='home-status'){
+          const r=await PhoneOrderProtocol.request(homePair,'receipt');notice=(r.receipts||[]).map(x=>x.Id.slice(0,8)+': '+x.Status+' ('+x.Delivered+' delivered at import)').join(' · ')||'No import receipt yet. PC may be offline, busy, disarmed or order expired.';
+          if(homePending&&(r.receipts||[]).some(x=>x.Id===homePending.Id)){homePending=null;await nativeDelete('ff-home-pending-v1');}
+        }else{
+          if(action==='home-send'){
+            if(homePending)throw Error('Retry the same pending order.');
+            const value=id=>panel.querySelector('#'+id).value.trim(),number=id=>{const v=value(id);if(!/^\d+$/.test(v))throw Error('Enter whole positive IDs/counts; price can be 0.');return Number(v);};
+            const o=PhoneOrderProtocol.order(homePair,{Target:number('ff-home-target'),Count:number('ff-home-count'),Pay:number('ff-home-pay'),Reference:value('ff-home-reference'),Joined:panel.querySelector('#ff-home-joined').checked});
+            homePending={...await PhoneOrderProtocol.seal(homePair,o),ExpiresUtc:o.ExpiresUtc};await nativeSet('ff-home-pending-v1',homePending);
+            const check=await nativeGet('ff-home-pending-v1',null);if(check?.Id!==homePending.Id)throw Error('Could not save retry guard. No order sent.');
+          }
+          if(!homePending)throw Error('No pending order.');
+          await PhoneOrderProtocol.request(homePair,'queue',homePending);notice='Sent to relay. Check import receipt; this is not proof that fights started or finished. Do not send another order for the same losses.';
+        }
+      }
+    }catch(e){errorText=e.message||'Home PC request failed. Pairing details were not logged.';}finally{homeBusy=false;render();}
+  }
   async function handleClick(e){
     const b=e.target.closest('[data-action], [data-tab]');if(!b)return;
     if(b.hasAttribute('data-tab')){tab=b.getAttribute('data-tab');render();return;}
     const action=b.getAttribute('data-action');
+    if(action?.startsWith('home-')){void homeAction(action);return;}
     if(action==='mobile-open'){tab='Mobile Session';render();return;}
     if(action?.startsWith('mobile-')){void mobileAction(action,b.getAttribute('data-id'));return;}
     if(action==='close')setOpen(false);
@@ -621,6 +654,8 @@ try {
     if(action==='match'){const value=(panel.querySelector('#ff-receipt')||{}).value||'';notice='Matched '+recordReceipt(value,'paste:'+Date.now())+' known claims. Message text not stored.';render();}
   }
   async function loadState(){
+    const savedPair=await nativeGet('ff-home-pair-v1',null);try{homePair=savedPair?PhoneOrderProtocol.pair(JSON.stringify(savedPair)):null;}catch{homePair=null;}
+    homePending=await nativeGet('ff-home-pending-v1',null);
     apiKey=getSession();
     pendingAll=await nativeGet(PENDING_STORAGE,{});if(!pendingAll||typeof pendingAll!=='object')pendingAll={};
     ledgerAll=await nativeGet(LEDGER_STORAGE,{});if(!ledgerAll||typeof ledgerAll!=='object')ledgerAll={};

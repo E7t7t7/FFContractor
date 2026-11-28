@@ -15,6 +15,7 @@ jobs:
           python-version: '3.12'
       - run: python BUILD_MOBILE.py
       - run: git diff --exit-code -- FFContractor.user.js
+      - run: node TEST_PHONE_ORDERS.js
       - run: node TEST_MOBILE_CORE.js
       - run: node TEST_MOBILE_HOST.js
       - run: node TEST_MOBILE_WORKER.js
