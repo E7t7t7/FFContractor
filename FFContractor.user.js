@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FFScouter Loss Desk - Torn PDA
 // @namespace    https://ffscouter.com/
-// @version      0.9.9
+// @version      0.9.10
 // @description  FFScouter loss contracts in a lightweight TornPDA chat panel, with payouts and GitHub updates.
 // @homepageURL  https://github.com/E7t7t7/FFContractor
 // @downloadURL  https://raw.githubusercontent.com/E7t7t7/FFContractor/main/FFContractor.user.js
@@ -142,7 +142,7 @@
 // Independent in-page entry point. No credentials or network during startup.
 (function () {
     'use strict';
-    var version = '0.9.9', old = window.__FFContractorBoot;
+    var version = '0.9.10', old = window.__FFContractorBoot;
     if (old && typeof old.dispose === 'function')
         old.dispose();
     var stopped = false, failure = '', stage = 'script entered', bar = document.createElement('div'), button = document.createElement('button'), info = document.createElement('button');
@@ -194,7 +194,7 @@ try {
         var _a;
         // Keep v0.7's proven plain-DOM launcher bootstrap and reinjection pattern.
         // Position recoverability is handled independently of FFScouter API startup.
-        const VERSION = '0.9.9';
+        const VERSION = '0.9.10';
         const ROOT_URL = 'https://raw.githubusercontent.com/E7t7t7/FFContractor/main/FFContractor.user.js';
         const API = 'https://ffscouter.com/api/v1/losses/seller';
         const ID = 'ffcontractor-launcher';
@@ -855,7 +855,7 @@ try {
                 mergeLedger(claims);
                 claimsCheckedAt = Date.now();
                 const p = pending();
-                if (p && ((p.type === 'claim' && claims.some(c => String(c.order_number) === p.order && !(p.known || []).includes(String(c.id)) && Number(c.claimed_at) >= p.at - 5)) || (p.type === 'complete' && claims.some(c => String(c.id) === p.id && c.state !== 'active'))))
+                if (p && ((p.type === 'claim' && claims.some(c => String(c.order_number) === p.order && !(p.known || []).includes(String(c.id)) && Number(c.claimed_at) >= p.at - 5)) || (p.type === 'complete' && claims.some(c => String(c.id) === p.id && closedClaim(c.state)))))
                     await setPending(null);
             }
             else

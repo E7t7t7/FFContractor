@@ -1,3 +1,8 @@
+## v0.9.10 — Keep uncertain releases guarded during refresh
+
+- A reduced claim summary with missing/unknown state no longer clears a pending completion. Only an explicit ended provider state releases the guard.
+- Added a regression covering manual refresh while the release response remains uncertain.
+
 ## v0.9.9 — Reliable claim release and switching
 
 - Queue a release behind a refresh, suppress double clicks and stop the owning mobile loop.
