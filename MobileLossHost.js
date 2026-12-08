@@ -27,6 +27,7 @@ async function mobileObservation(){
 }
 async function mobileClaimCheck(force=false){
  if(!mobile||mobile.seller!==hash(apiKey))throw Error('Seller account changed. Stop this mobile session before changing accounts.');
+ if(typeof currentLedger!=='undefined'&&currentLedger.claims[String(mobile.remoteId)]?.release_requested)throw Error('This claim was marked for release. No new fight authorized.');
  if(force||Date.now()-Number(mobile.checked||0)>20000){
   const data=await request('GET','/claims'),rows=(data.claims||[]).map(claimWithTarget),claim=rows.find(c=>String(c.id)===String(mobile.remoteId));
   if(!claim)throw Error('Owning claim unavailable. No new fight authorized.');

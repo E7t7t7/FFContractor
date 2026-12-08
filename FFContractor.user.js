@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FFScouter Loss Desk - Torn PDA
 // @namespace    https://ffscouter.com/
-// @version      0.9.8
+// @version      0.9.9
 // @description  FFScouter loss contracts in a lightweight TornPDA chat panel, with payouts and GitHub updates.
 // @homepageURL  https://github.com/E7t7t7/FFContractor
 // @downloadURL  https://raw.githubusercontent.com/E7t7t7/FFContractor/main/FFContractor.user.js
@@ -142,7 +142,7 @@
 // Independent in-page entry point. No credentials or network during startup.
 (function () {
     'use strict';
-    var version = '0.9.8', old = window.__FFContractorBoot;
+    var version = '0.9.9', old = window.__FFContractorBoot;
     if (old && typeof old.dispose === 'function')
         old.dispose();
     var stopped = false, failure = '', stage = 'script entered', bar = document.createElement('div'), button = document.createElement('button'), info = document.createElement('button');
@@ -194,7 +194,7 @@ try {
         var _a;
         // Keep v0.7's proven plain-DOM launcher bootstrap and reinjection pattern.
         // Position recoverability is handled independently of FFScouter API startup.
-        const VERSION = '0.9.8';
+        const VERSION = '0.9.9';
         const ROOT_URL = 'https://raw.githubusercontent.com/E7t7t7/FFContractor/main/FFContractor.user.js';
         const API = 'https://ffscouter.com/api/v1/losses/seller';
         const ID = 'ffcontractor-launcher';
@@ -591,8 +591,12 @@ try {
         function matchContract(c) {
             return contracts.find(x => String(x.order_number || '') === String(c.order_number || ''));
         }
+        const closedClaim = state => ['settling', 'fulfilled', 'completed', 'complete', 'expired', 'cancelled', 'canceled', 'released'].includes(String(state).toLowerCase());
+        let releasingClaim = 0;
         function claimWithTarget(c) {
             const ledger = currentLedger.claims[String(c.id || '')] || {};
+            if (c.state === 'active' && closedClaim(ledger.state))
+                return { ...ledger };
             const id = targetIdFrom(c) || targetIdFrom(ledger) || targetIdFrom(matchContract(c));
             return id ? { ...c, target_player_id: id } : c;
         }
@@ -606,6 +610,8 @@ try {
                 if (!/^\d+$/.test(id) || !Number.isSafeInteger(Number(id)) || Number(id) <= 0)
                     continue;
                 const prev = currentLedger.claims[id] || {};
+                if (c.state === 'active' && closedClaim(prev.state))
+                    continue;
                 const next = { ...prev, id: c.id, order_number: c.order_number || prev.order_number || '', state: c.state || prev.state || '',
                     slots_delivered: Number(c.slots_delivered == null ? prev.slots_delivered || 0 : c.slots_delivered),
                     slots_claimed: Number(c.slots_claimed == null ? prev.slots_claimed || 0 : c.slots_claimed),
@@ -774,7 +780,7 @@ try {
             scroll.scrollTop = oldScroll;
         }
         function activeMarkup(c) {
-            var _a;
+            var _a, _b;
             const id = targetIdFrom(claimWithTarget(c));
             const action = id
                 ? '<a class="ff-target-link" data-action="attack" href="' + attackLink(id) + '">Open target only</a>'
@@ -782,7 +788,7 @@ try {
             return '<div class="ff-card"><strong>Active: ' + esc(c.order_number || c.id) + '</strong>' +
                 '<div class="ff-small">' + (Number(c.slots_delivered) || 0) + '/' + (Number(c.slots_claimed) || 0) +
                 ' verified · ' + money(c.earnings || 0) + ' earned' + (id ? ' · Target [' + id + ']' : '') + '</div>' +
-                '<div class="ff-row">' + action + (id && !((_a = window.chrome) === null || _a === void 0 ? void 0 : _a.webview) ? '<button type="button" class="ff-primary" data-action="mobile-open">Run losses on this phone…</button>' : '') + '<button data-action="complete" data-id="' + Number(c.id) + '">Mark complete</button></div>' +
+                '<div class="ff-row">' + action + (id && !((_a = window.chrome) === null || _a === void 0 ? void 0 : _a.webview) ? '<button type="button" class="ff-primary" data-action="mobile-open">Run losses on this phone…</button>' : '') + '<button data-action="complete" data-id="' + Number(c.id) + '" ' + (releasingClaim ? 'disabled' : '') + '>' + (releasingClaim ? 'Releasing / checking…' : ((_b = pending()) === null || _b === void 0 ? void 0 : _b.type) === 'complete' ? 'Check release status' : 'End claim / release unused losses') + '</button></div>' +
                 (!id ? '<div class="ff-small">Target ID was not included with the refreshed claim. Tap Find target to check the order details. If unavailable, <a href="https://ffscouter.com/sell-losses">open your official FFScouter claims</a>.</div>' :
                     '<div class="ff-small">Open target only is manual. To run the automatic session, choose Run losses on this phone.</div>') + '</div>';
         }
@@ -829,7 +835,7 @@ try {
             return json;
         }
         async function refresh() {
-            if (busy || !isKey(apiKey))
+            if (busy || releasingClaim || !isKey(apiKey))
                 return;
             busy = true;
             notice = 'Loading FFScouter…';
@@ -861,7 +867,7 @@ try {
             render();
         }
         async function connect() {
-            if (busy || pending()) {
+            if (busy || releasingClaim || pending()) {
                 errorText = "Reconcile the current request before changing seller accounts.";
                 render();
                 return;
@@ -892,7 +898,7 @@ try {
         }
         async function claim(order, max) {
             const c = contracts.find(c => String(c.order_number) === order);
-            if (!c || busy)
+            if (!c || busy || releasingClaim)
                 return;
             if (pending()) {
                 errorText = 'Previous request needs reconciliation. Refresh claims; do not reserve twice.';
@@ -978,30 +984,98 @@ try {
             }
         }
         async function complete(id) {
-            if (pending()) {
-                errorText = 'Refresh/reconcile the previous request first.';
+            var _a, _b, _c;
+            if (releasingClaim)
+                return;
+            const owned = claims.find(c => String(c.id) === String(id)) || currentLedger.claims[String(id)];
+            if (!owned) {
+                errorText = 'Claim not found for this seller account.';
                 render();
                 return;
             }
-            if (!window.confirm('Mark this claim complete and release unused slots?'))
+            const prior = pending();
+            if (prior && (prior.type !== 'complete' || prior.id !== String(id))) {
+                errorText = 'Reconcile the other pending request first.';
+                render();
                 return;
-            busy = true;
+            }
+            if (closedClaim(owned.state)) {
+                notice = 'This claim is already ended.';
+                render();
+                return;
+            }
+            if (!prior && !window.confirm('Stop this claim and release its unused slots? Delivered losses and payment history will be kept.'))
+                return;
+            releasingClaim = Number(id);
+            let ownsBusy = false;
+            const seller = apiKey;
+            notice = 'Release queued. Waiting for the current refresh…';
+            errorText = '';
             render();
             try {
-                await setPending({ type: 'complete', id: String(id), at: Math.floor(Date.now() / 1000), nonce: Date.now() + '-' + Math.random() });
-                const result = await request('POST', '/claims/' + id + '/complete');
-                if (!result.claim || String(result.claim.id) !== String(id))
-                    throw Error('Completion response incomplete; refresh to reconcile.');
-                mergeLedger([result.claim]);
+                currentLedger.claims[String(id)] = { ...(currentLedger.claims[String(id)] || {}), ...owned, release_requested: true };
                 await saveLedger();
-                await setPending(null);
-                notice = 'Claim submitted for settlement.';
-                errorText = '';
-                await refreshAfterAction();
+                if (mobile && String(mobile.remoteId) === String(id)) {
+                    (_a = mobileWorker()) === null || _a === void 0 ? void 0 : _a.stop();
+                    mobile.note = 'Stopped for claim release';
+                    mobileSave();
+                }
+                const until = Date.now() + 50000;
+                while (busy) {
+                    if (Date.now() >= until)
+                        throw Error('Earlier request is still busy. Release was not sent; try again when it finishes.');
+                    await new Promise(resolve => setTimeout(resolve, 100));
+                }
+                if (seller !== apiKey)
+                    throw Error('Seller account changed. No release sent.');
+                busy = true;
+                ownsBusy = true;
+                if (!pending()) {
+                    await setPending({ type: 'complete', id: String(id), at: Math.floor(Date.now() / 1000), nonce: Date.now() + '-' + Math.random() });
+                    try {
+                        const result = await request('POST', '/claims/' + id + '/complete');
+                        if (result.claim && String(result.claim.id) === String(id)) {
+                            mergeLedger([result.claim]);
+                            claims = claims.map(c => String(c.id) === String(id) ? claimWithTarget({ ...c, ...result.claim }) : c);
+                        }
+                    }
+                    catch (_) {
+                        notice = 'Release reply interrupted. Checking claim status without repeating it.';
+                    }
+                }
+                let ended = closedClaim((_b = currentLedger.claims[String(id)]) === null || _b === void 0 ? void 0 : _b.state);
+                for (let attempt = 0; attempt < 3 && !ended; attempt++) {
+                    notice = 'Checking release status (' + (attempt + 1) + '/3)…';
+                    render();
+                    const data = owned.order_number ? await request('GET', '/orders/' + encodeURIComponent(owned.order_number)) : await request('GET', '/claims');
+                    const found = (data.claims || []).find(c => String(c.id) === String(id));
+                    if (!found)
+                        throw Error('Provider did not identify this claim. Keep the pending guard and check again.');
+                    mergeLedger([found]);
+                    claims = claims.map(c => String(c.id) === String(id) ? claimWithTarget({ ...c, ...found }) : c);
+                    ended = closedClaim((_c = currentLedger.claims[String(id)]) === null || _c === void 0 ? void 0 : _c.state);
+                }
+                if (ended) {
+                    await saveLedger();
+                    await setPending(null);
+                    busy = false;
+                    releasingClaim = 0;
+                    await refresh();
+                    notice = 'Claim released/ended. Delivered losses and payout history kept; choose another contract.';
+                    errorText = '';
+                }
+                else {
+                    notice = 'Release not confirmed yet. Worker stays stopped. Press Check release status; the uncertain POST will not be repeated.';
+                    errorText = '';
+                }
             }
             catch (e) {
                 errorText = String(e.message || e);
-                busy = false;
+            }
+            finally {
+                if (ownsBusy)
+                    busy = false;
+                releasingClaim = 0;
                 render();
             }
         }
@@ -1387,9 +1461,11 @@ try {
             return o;
         }
         async function mobileClaimCheck(force = false) {
-            var _a, _b;
+            var _a, _b, _c;
             if (!mobile || mobile.seller !== hash(apiKey))
                 throw Error('Seller account changed. Stop this mobile session before changing accounts.');
+            if (typeof currentLedger !== 'undefined' && ((_a = currentLedger.claims[String(mobile.remoteId)]) === null || _a === void 0 ? void 0 : _a.release_requested))
+                throw Error('This claim was marked for release. No new fight authorized.');
             if (force || Date.now() - Number(mobile.checked || 0) > 20000) {
                 const data = await request('GET', '/claims'), rows = (data.claims || []).map(claimWithTarget), claim = rows.find(c => String(c.id) === String(mobile.remoteId));
                 if (!claim)
@@ -1401,7 +1477,7 @@ try {
                 mergeLedger(rows);
                 mobileSave();
             }
-            (_b = (_a = mobileWorker()) === null || _a === void 0 ? void 0 : _a.setExternalDeadline) === null || _b === void 0 ? void 0 : _b.call(_a, mobile.deadline);
+            (_c = (_b = mobileWorker()) === null || _b === void 0 ? void 0 : _b.setExternalDeadline) === null || _c === void 0 ? void 0 : _c.call(_b, mobile.deadline);
             if (mobile.deadline <= Date.now())
                 throw Error('Claim deadline reached. No new fight authorized.');
             return mobile.claim;

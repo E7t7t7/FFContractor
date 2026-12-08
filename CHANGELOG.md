@@ -1,3 +1,11 @@
+## v0.9.9 — Reliable claim release and switching
+
+- Queue a release behind a refresh, suppress double clicks and stop the owning mobile loop.
+- Preserve a pending guard after interrupted, bare or still-active completion responses; check the specific order before permitting another claim.
+- Retain ended claim state and saved progress when a cached active response arrives. Release does not mark payment received.
+- Persist release intent so the old mobile claim cannot resume after navigation/restart.
+- Added simulated release/reconciliation/duplicate tests. No live claims released or reserved; actual iPhone behavior remains unverified.
+
 ## v0.9.8 — Private manual orders for the home PC
 
 - Added Home PC tab: pair a Torn account, enter target ID/loss count/optional cash price and reference after joining the external contract manually.

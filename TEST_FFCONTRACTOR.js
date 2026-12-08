@@ -1,6 +1,6 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert');
 const source=fs.readFileSync('FFContractor.user.js','utf8');
-assert(source.includes('@version      0.9.8')&&source.includes("const VERSION = '0.9.8'"));
+assert(source.includes('@version      0.9.9')&&source.includes("const VERSION = '0.9.9'"));
 for(const tag of ['@updateURL','@downloadURL'])assert(new RegExp(tag+'\\s+https://raw.githubusercontent.com/E7t7t7/FFContractor/main/FFContractor.user.js').test(source));
 // Reproduce TornPDA UserscriptsProvider.adaptSource, including its global smart-quote rewrite.
 function pdaAdapt(text){return ('(function(){const PDA_storage=window.__pdaStorageFactory&&window.__pdaStorageFactory("fixture-only");'+text+'}());').replace(/[“”]/g,'"').replace(/[‘’]/g,"'");}
@@ -91,6 +91,13 @@ function harness(storage=new Map(),view={}){
  assert(t.state().pending,'interrupted mutation lost pending guard');
  const restart=harness(h.storage);restart.test.setup({contracts:[{order_number:'ORDER-A',slots_available:8}]});await restart.test.loadPending();
  await restart.test.claim('ORDER-A',true);assert.strictEqual(restart.calls.length,0,'restart repeated uncertain POST');
+ const rel=harness();rel.test.setup({claims:[{id:55,order_number:'REL',state:'active',slots_claimed:10,slots_delivered:2,target_player_id:3003,expires_at:Date.now()/1000+300}]});
+ rel.respond((m,u)=>({status:200,responseText:JSON.stringify(m==='POST'?{success:true}:u.includes('/orders/')?{claims:[{id:55,state:'settling',slots_delivered:2,earnings:700000}]}:u.includes('/contracts')?{contracts:[],max_claim_slots:30}:{claims:[{id:55,state:'active',slots_delivered:0}]})}));
+ await Promise.all([rel.test.complete(55),rel.test.complete(55)]);
+ assert.equal(rel.calls.filter(x=>x.method==='POST').length,1,'Concurrent releases posted twice');assert(!rel.test.state().pending,'Targeted release reconciliation stayed blocked');assert.equal(rel.test.state().claims[0].state,'settling','Stale summary resurrected released claim');assert.equal(rel.test.state().currentLedger.claims['55'].slots_delivered,2,'Stale release refresh erased delivered losses');
+ const uncertainRelease=harness();uncertainRelease.test.setup({claims:[{id:56,order_number:'REL',state:'active',slots_claimed:10,target_player_id:3003,expires_at:Date.now()/1000+300}]});uncertainRelease.respond((m,u)=>{if(m==='POST')throw Error('Interrupted');return {status:200,responseText:JSON.stringify({claims:[{id:56,state:'active'}]})}});
+ await uncertainRelease.test.complete(56);await uncertainRelease.test.complete(56);assert.equal(uncertainRelease.calls.filter(x=>x.method==='POST').length,1,'Unknown release blindly repeated');assert(uncertainRelease.test.state().pending,'Uncertain release lost guard');
+ console.log('MOBILE RELEASE PASSED: simultaneous click suppression, bare acknowledgement, targeted status read, stale-active immunity and no repeated uncertain POST.');
  delete restart.context.PDA_httpGet;let gm=false;
  restart.context.GM_xmlhttpRequest=r=>{gm=true;r.onload({status:200,responseText:'{}'})};
  await restart.test.sendHttp('GET','https://ffscouter.com/api/v1/check-key',{});assert(gm,'Commander HTTP fallback missing');
