@@ -1,3 +1,10 @@
+## v0.9.12 — Preserve history during native-storage recovery
+
+- A timed-out native-storage read now prevents writes over the unread record. Local observations remain usable while the bridge is unavailable.
+- On recovery, merge native/local history by account and claim, retaining old payout records and deduplicated receipt references.
+- Forget actions retain a local empty marker so a delayed native delete cannot restore an old saved credential.
+- Added a simulated timeout/recovery test proving unread history is preserved. Includes all v0.9.11 startup and complete-loop fixes.
+
 ## v0.9.11 — TornPDA startup and complete mobile loop reliability
 
 - Fixed top-right startup entry remains visible after scrolling and recovers after DOM replacement, including early/document-start injection under the current TornPDA once-per-document wrapper.

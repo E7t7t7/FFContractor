@@ -1,6 +1,6 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert');
 const source=fs.readFileSync('FFContractor.user.js','utf8');
-assert(source.includes('@version      0.9.11')&&source.includes("const VERSION = '0.9.11'"));
+assert(source.includes('@version      0.9.12')&&source.includes("const VERSION = '0.9.12'"));
 for(const tag of ['@updateURL','@downloadURL'])assert(new RegExp(tag+'\\s+https://raw.githubusercontent.com/E7t7t7/FFContractor/main/FFContractor.user.js').test(source));
 // Reproduce TornPDA UserscriptsProvider.adaptSource, including its global smart-quote rewrite.
 function pdaAdapt(text){return ('if(!(window.__pdaOnce=window.__pdaOnce||{})["fixture-only"]){window.__pdaOnce["fixture-only"]=1;(function(){const PDA_storage=window.__pdaStorageFactory&&window.__pdaStorageFactory("fixture-only");'+text+'}());}').replace(/[“”]/g,'"').replace(/[‘’]/g,"'");}
@@ -30,7 +30,7 @@ function harness(storage=new Map(),view={}){
  context.PDA_httpGet=async(u,h)=>{calls.push({method:'GET',url:u});return responder('GET',u)};
  context.PDA_httpPost=async(u,h,b)=>{calls.push({method:'POST',url:u,body:JSON.parse(b)});return responder('POST',u,b)};
  const expose=[
- 'window.test={launch,mount,placeLauncher,setDock,targetIdFrom,tornIdFromUrl,claimWithTarget,attackLink,mergeLedger,paid,summarize,claim,complete,refresh,sendHttp,recordReceipt,pending,',
+ 'window.test={launch,mount,placeLauncher,setDock,targetIdFrom,tornIdFromUrl,claimWithTarget,attackLink,mergeLedger,paid,summarize,claim,complete,refresh,sendHttp,recordReceipt,pending,nativeGet,nativeSet,',
  "setup(x={}){apiKey=x.key||'0123456789ABCDEF';activateLedger();contracts=x.contracts||[];claims=x.claims||[];cap=x.cap??10;lastSync=Date.now();claimsCheckedAt=x.stale?Date.now()-60000:Date.now();busy=false;render=()=>{};panel={querySelectorAll:()=>[{getAttribute:()=>x.order||'ORDER-A',value:x.count||2}]};},",
  'state:()=>({claims,currentLedger,errorText,busy,pending:pending()}),loadPending:async()=>{pendingAll=await nativeGet(PENDING_STORAGE,{})}};'].join('\n');
  vm.runInNewContext(pdaAdapt(source.replace('// FF_TEST_EXPORT_POINT',expose)),context);
@@ -91,6 +91,11 @@ function harness(storage=new Map(),view={}){
  assert(t.state().pending,'interrupted mutation lost pending guard');
  const restart=harness(h.storage);restart.test.setup({contracts:[{order_number:'ORDER-A',slots_available:8}]});await restart.test.loadPending();
  await restart.test.claim('ORDER-A',true);assert.strictEqual(restart.calls.length,0,'restart repeated uncertain POST');
+ let storageReady=false,storageWrites=0;const priorHistory={owner:{claims:{old:{id:1,earnings:123,payment_status:'resolved'}},receipts:[{id:'old-receipt'}]}};
+ const guardedStorage=harness(new Map(),{setTimeout:(fn,ms)=>setTimeout(fn,Math.min(ms,5)),clearTimeout,__pdaStorageFactory:()=>({get:()=>storageReady?Promise.resolve(priorHistory):new Promise(()=>{}),set:async()=>{storageWrites++;}})});
+ const ledgerKey='ffscouter-loss-desk-ledger-v2';await guardedStorage.test.nativeGet(ledgerKey,{});await guardedStorage.test.nativeSet(ledgerKey,{owner:{claims:{recent:{id:2}},receipts:[]}});assert.equal(storageWrites,0,'Unread native history was overwritten after a timeout');storageReady=true;
+ const recoveredHistory=await guardedStorage.test.nativeGet(ledgerKey,{});assert(recoveredHistory.owner.claims.old&&recoveredHistory.owner.claims.recent,'Native/local histories were not merged after recovery');assert.equal(recoveredHistory.owner.receipts.length,1);await guardedStorage.test.nativeSet(ledgerKey,recoveredHistory);assert.equal(storageWrites,1);
+ console.log('PDA STORAGE RECOVERY PASSED: timed-out reads do not overwrite native history; recovered history merges by account/claim and retains receipts.');
  const native=harness(new Map(),{setTimeout:(fn,ms)=>setTimeout(fn,Math.min(ms,5)),clearTimeout});let checks=0,gets=0,nativePosts=0;
  native.context.flutter_inappwebview={callHandler:async(name)=>{if(name==='PDA_handlersReady')return ++checks>=2;if(name==='PDA_httpGet'){gets++;return {status:200,responseText:'{}'}}if(name==='PDA_httpPost'){nativePosts++;throw Error('Synthetic interrupted native POST')}throw Error('Unexpected handler');}};
  await native.test.sendHttp('GET','https://ffscouter.com/api/v1/check-key',{});assert.equal(gets,1);assert(checks>=2,'Native readiness was not retried');

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FFScouter Loss Desk - Torn PDA
 // @namespace    https://ffscouter.com/
-// @version      0.9.11
+// @version      0.9.12
 // @description  FFScouter loss contracts in a lightweight TornPDA chat panel, with payouts and GitHub updates.
 // @homepageURL  https://github.com/E7t7t7/FFContractor
 // @downloadURL  https://raw.githubusercontent.com/E7t7t7/FFContractor/main/FFContractor.user.js
@@ -19,7 +19,7 @@
 // Independent in-page entry point. No credentials or network during startup.
 (function(){
  'use strict';
- var version='0.9.11',old=window.__FFContractorBoot;
+ var version='0.9.12',old=window.__FFContractorBoot;
  if(old&&typeof old.dispose==='function')old.dispose();
  var stopped=false,failure='',stage='script entered',bar=document.createElement('div'),button=document.createElement('button'),info=document.createElement('button');
  bar.id='ffcontractor-entry';bar.setAttribute('data-ff-version',version);
@@ -57,7 +57,7 @@ try {
   'use strict';
   // Keep v0.7's proven plain-DOM launcher bootstrap and reinjection pattern.
   // Position recoverability is handled independently of FFScouter API startup.
-  const VERSION = '0.9.11';
+  const VERSION = '0.9.12';
   const ROOT_URL = 'https://raw.githubusercontent.com/E7t7t7/FFContractor/main/FFContractor.user.js';
   const API = 'https://ffscouter.com/api/v1/losses/seller';
   const ID = 'ffcontractor-launcher';
@@ -265,9 +265,33 @@ try {
   function getStore(k, fallback) { try { return localStorage.getItem(k) ? JSON.parse(localStorage.getItem(k)) : fallback; } catch (_) { return fallback; } }
   function setStore(k,v) { try { localStorage.setItem(k,JSON.stringify(v)); } catch (_) {} }
   async function boundedStorage(promise,fallback){let timer;try{return await Promise.race([Promise.resolve(promise),new Promise(resolve=>{timer=setTimeout(()=>resolve(fallback),2000)})]);}finally{clearTimeout(timer);}}
-  async function nativeGet(k,fallback){const cached=getStore(k,undefined);if(cached!==undefined)return cached;try{if(typeof PDA_storage!=='undefined'&&PDA_storage.get){const value=await boundedStorage(PDA_storage.get(k,fallback),fallback);if(value!==undefined)setStore(k,value);return value;}}catch(_){}return fallback;}
-  async function nativeSet(k,v){setStore(k,v);try{if(typeof PDA_storage!=='undefined'&&PDA_storage.set)await boundedStorage(PDA_storage.set(k,v),null);}catch(_){}}
-  async function nativeDelete(k){try{localStorage.removeItem(k);}catch(_){}try{if(typeof PDA_storage!=='undefined'&&PDA_storage.delete)await boundedStorage(PDA_storage.delete(k),null);}catch(_){}}
+  const nativeUnread=getStore('ff-native-unread-v1',{});
+  function mergeNativeHistory(remote,local){
+    const out={...(remote||{})};for(const [owner,value] of Object.entries(local||{})){
+      const old=out[owner]||{},claims={...(old.claims||{})};for(const [id,claim] of Object.entries(value.claims||{}))claims[id]={...(claims[id]||{}),...claim};
+      out[owner]={...old,...value,claims,receipts:Array.from(new Map([...(old.receipts||[]),...(value.receipts||[])].map(x=>[x.id||JSON.stringify(x),x])).values())};
+    }return out;
+  }
+  async function nativeGet(k,fallback){
+    const cached=getStore(k,undefined);if(cached!==undefined&&!nativeUnread[k])return cached;
+    try{if(typeof PDA_storage!=='undefined'&&PDA_storage.get){
+      const timeout={},value=await boundedStorage(PDA_storage.get(k,fallback),timeout);
+      if(value===timeout){nativeUnread[k]=true;setStore('ff-native-unread-v1',nativeUnread);return cached===undefined?fallback:cached;}
+      const merged=cached===undefined?value:k===LEDGER_STORAGE?mergeNativeHistory(value,cached):k===PENDING_STORAGE?{...(value||{}),...(cached||{})}:cached;
+      delete nativeUnread[k];setStore('ff-native-unread-v1',nativeUnread);if(merged!==undefined)setStore(k,merged);
+      return merged;
+    }}catch(_){nativeUnread[k]=true;setStore('ff-native-unread-v1',nativeUnread);}
+    return cached===undefined?fallback:cached;
+  }
+  async function nativeSet(k,v){
+    setStore(k,v);
+    // A timed-out read must never replace unread native payout history with an
+    // empty fallback. Merge it on a later successful read before writing again.
+    if(nativeUnread[k])return;
+    try{if(typeof PDA_storage!=='undefined'&&PDA_storage.set)await boundedStorage(PDA_storage.set(k,v),null);}catch(_){}
+  }
+  async function nativeDelete(k){setStore(k,null);try{if(typeof PDA_storage!=='undefined'&&PDA_storage.delete)await boundedStorage(PDA_storage.delete(k),null);}catch(_){}}
+
   function activateLedger() { const l = ledgerAll[hash(apiKey)]; currentLedger = l && typeof l === 'object' ? l : {claims:{},receipts:[]}; if (!currentLedger.claims) currentLedger.claims={}; if (!Array.isArray(currentLedger.receipts)) currentLedger.receipts=[]; }
   function saveLedger() { ledgerAll[hash(apiKey)]=currentLedger; return nativeSet(LEDGER_STORAGE,ledgerAll); }
   function paid(c) { return !c.payment_review_required && (c.payment_status === 'resolved' || Number(c.paid_at)>0); }
@@ -692,12 +716,12 @@ try {
     if(action==='match'){const value=(panel.querySelector('#ff-receipt')||{}).value||'';notice='Matched '+recordReceipt(value,'paste:'+Date.now())+' known claims. Message text not stored.';render();}
   }
   async function loadState(){
-    const savedPair=await nativeGet('ff-home-pair-v1',null);try{homePair=savedPair?PhoneOrderProtocol.pair(JSON.stringify(savedPair)):null;}catch{homePair=null;}
-    homePending=await nativeGet('ff-home-pending-v1',null);
+    const [savedPair,savedHomePending,storedPending,storedLedger,saved]=await Promise.all([nativeGet('ff-home-pair-v1',null),nativeGet('ff-home-pending-v1',null),nativeGet(PENDING_STORAGE,{}),nativeGet(LEDGER_STORAGE,{}),nativeGet(KEY_STORAGE,'')]);
+    try{homePair=savedPair?PhoneOrderProtocol.pair(JSON.stringify(savedPair)):null;}catch{homePair=null;}
+    homePending=savedHomePending;
     apiKey=getSession();
-    pendingAll=await nativeGet(PENDING_STORAGE,{});if(!pendingAll||typeof pendingAll!=='object')pendingAll={};
-    ledgerAll=await nativeGet(LEDGER_STORAGE,{});if(!ledgerAll||typeof ledgerAll!=='object')ledgerAll={};
-    const saved=await nativeGet(KEY_STORAGE,'');
+    pendingAll=storedPending;if(!pendingAll||typeof pendingAll!=='object')pendingAll={};
+    ledgerAll=storedLedger;if(!ledgerAll||typeof ledgerAll!=='object')ledgerAll={};
     if(isKey(saved)){remember=true;if(!isKey(apiKey))apiKey=saved;}
     // Seller credentials are entered explicitly; never silently forward TornPDA's Torn key.
     if(isKey(apiKey))setSession(apiKey);

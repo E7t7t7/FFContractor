@@ -14,7 +14,7 @@ const adapted=testSource.replace(/[“”]/g,'"').replace(/[‘’]/g,"'");
   await page.evaluate(adapted);
   assert(await page.locator('#ffcontractor-entry').isVisible(),'Inline entry not visible');
   const rect=await page.locator('#ffcontractor-entry').boundingBox();assert(rect.y>=0&&rect.y<100&&rect.width<=390,'Inline entry outside viewport');
-  assert((await page.locator('#ffcontractor-entry').innerText()).includes('0.9.11'));
+  assert((await page.locator('#ffcontractor-entry').innerText()).includes('0.9.12'));
   await page.evaluate(()=>{document.body.style.minHeight='4000px';window.scrollTo(0,1800);});assert((await page.locator('#ffcontractor-entry').boundingBox()).y<60,'Entry scrolled out of the viewport');
   await page.locator('#ffcontractor-entry button').first().click();
   assert(await page.locator('#ffcontractor-panel').isVisible(),'Inline entry cannot open real panel');

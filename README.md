@@ -49,7 +49,7 @@ The confirmed quote-normalization parse error was fixed in v0.9.3, but the user'
 ## v0.9.3 — reproduced TornPDA startup parse failure
 **Actual failure reproduced:** TornPDA's UserscriptsProvider.adaptSource globally changes curly apostrophes to ASCII apostrophes before evaluating userscripts. FFContractor's attack-card HTML included the literal text Torn’s inside a single-quoted JavaScript string. The app rewrote it to Torn's, terminating that string early and raising SyntaxError before any launcher code ran. Raw JavaScript tests did not reproduce the app's preprocessing.
 
-- Historical reproduction: v0.9.11 and v0.8.0 parse after PDA rewriting; v0.8.1, v0.8.2 and v0.9.2 fail with the same syntax error. This identifies v0.8.1 as the first broken release in that comparison.
+- Historical reproduction: v0.9.12 and v0.8.0 parse after PDA rewriting; v0.8.1, v0.8.2 and v0.9.2 fail with the same syntax error. This identifies v0.8.1 as the first broken release in that comparison.
 - Reworded that label without the problematic apostrophe.
 - Tests now compile and execute the full production script through TornPDA's wrapper and quote-rewriting transformation.
 - Added a broken-string regression fixture that proves the original error, then verifies the repaired script mounts and passes existing launcher/contract tests.
@@ -61,7 +61,7 @@ The confirmed quote-normalization parse error was fixed in v0.9.3, but the user'
 ## v0.9.2 — restore the confirmed working launcher layout
 Reviewed the original **Create Loss Contract Script** conversation and repository history. Injection had already been established; the launcher was visible before later updates. The precise iPhone rendering failure is still not captured.
 
-- Restores v0.9.11's original floating-button CSS as the default, above the bottom toolbar rather than in the chat bar.
+- Restores v0.9.12's original floating-button CSS as the default, above the bottom toolbar rather than in the chat bar.
 - Classic mode does not depend on saved side-tab coordinates or visual-viewport position calculations.
 - Retains the current seller API, target retention, request safeguards, credentials, history and independent Commander/mobile operation.
 - Draggable side tab remains optional under Settings > Launcher. Restore classic FF launcher is also available in script menus where supported.
@@ -116,13 +116,13 @@ The **FF** tab remains a draggable side handle, but now calculates its position 
 
 The blue **FF** launcher is now a slim vertical handle that defaults to the **right edge, about midway down** the game. This avoids covering TornPDA's bottom toolbar. Tap to open the existing FFScouter panel; **touch and drag** to reposition it vertically, or drag across the screen to snap it to the other edge. The flyout automatically opens inward from whichever edge the handle uses.
 
-The position is saved separately from API credentials and the payout ledger, using local storage with TornPDA storage backup when available. Go to **Settings → Tab position** for Left, Right, and Reset controls. Reset returns it to the middle-right. A drag is not treated as a tap. The verified v0.9.11 plain-DOM launcher and remount logic, contract workflow, payout tracking, and original GitHub auto-update metadata are retained.
+The position is saved separately from API credentials and the payout ledger, using local storage with TornPDA storage backup when available. Go to **Settings → Tab position** for Left, Right, and Reset controls. Reset returns it to the middle-right. A drag is not treated as a tap. The verified v0.9.12 plain-DOM launcher and remount logic, contract workflow, payout tracking, and original GitHub auto-update metadata are retained.
 
 **Tests:** JavaScript parsing and a simulated page test confirmed initial right-edge placement, moving the tab to the left, saving its position, and restoring that position after a simulated reload. Real TornPDA/iOS touch and visual behavior still need confirmation.
 
 ## v0.7.1 — chat-tab layout (November 5, 2026)
 
-- Keeps the **proven v0.9.11 launcher bootstrap and remount lifecycle**.
+- Keeps the **proven v0.9.12 launcher bootstrap and remount lifecycle**.
 - Changes the FF button to a narrow, bottom-docked chat-style tab, offset right of the leftmost Loss X-change-style tab.
 - Positions the existing dashboard directly above the bottom tabs.
 - No changes to FFScouter API calls, claim logic, local payout ledger, or GitHub/TornPDA update metadata.
@@ -140,11 +140,11 @@ The installer URL remains the same:
 https://raw.githubusercontent.com/E7t7t7/FFContractor/main/FFContractor.user.js
 ```
 
-The source remains a remote `.user.js` file with matching `@downloadURL` and `@updateURL` metadata so TornPDA can detect version updates. You do **not** need to manually reinstall if TornPDA already detects and offers v0.9.11.
+The source remains a remote `.user.js` file with matching `@downloadURL` and `@updateURL` metadata so TornPDA can detect version updates. You do **not** need to manually reinstall if TornPDA already detects and offers v0.9.12.
 
-## Why v0.9.11 replaces the old launcher
+## Why v0.9.12 replaces the old launcher
 
-Versions 0.3–0.6 accumulated custom positioning, MutationObserver, and Shadow DOM code, without a successful iPhone test. v0.9.11 rebuilds a much smaller interface from scratch (~25 KB), using a plain HTML button inserted into the page body before any HTTP/storage calls, similar to the diagnostic script that was proven to run in TornPDA. The launcher is above the bottom toolbar and remounts if Torn removes it. The dashboard opens as a dark mobile chat flyout, without switching pages.
+Versions 0.3–0.6 accumulated custom positioning, MutationObserver, and Shadow DOM code, without a successful iPhone test. v0.9.12 rebuilds a much smaller interface from scratch (~25 KB), using a plain HTML button inserted into the page body before any HTTP/storage calls, similar to the diagnostic script that was proven to run in TornPDA. The launcher is above the bottom toolbar and remounts if Torn removes it. The dashboard opens as a dark mobile chat flyout, without switching pages.
 
 ### Included
 
@@ -160,11 +160,11 @@ FFScouter payout status, not message text alone, determines confirmed paid total
 ## Install or update
 
 1. In **TornPDA → Settings → Advanced Browser Settings → Manage Scripts**, find **FFScouter Loss Desk - Torn PDA**.
-2. Update the existing remote installation to v0.9.11 through TornPDA's updater. Keep the existing installation unless you specifically want a fresh import.
+2. Update the existing remote installation to v0.9.12 through TornPDA's updater. Keep the existing installation unless you specifically want a fresh import.
 3. Set injection to **END** if the UI offers the option, then reopen the Torn page.
 4. Look for the fixed blue **Open FFContractor** control at the top-right of the game viewport; the optional floating launcher is also available. Tap it to open Overview, Contracts, Payouts or Settings.
 
-If the launcher is still absent after updating, use **Dev Tools → Scripts** to confirm that v0.9.11 executes on that exact Torn page. TornPDA detecting a remote update does not establish that the script has executed.
+If the launcher is still absent after updating, use **Dev Tools → Scripts** to confirm that v0.9.12 executes on that exact Torn page. TornPDA detecting a remote update does not establish that the script has executed.
 
 ## Validation and limitations
 
