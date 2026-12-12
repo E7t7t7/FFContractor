@@ -1,9 +1,9 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert');
 const source=fs.readFileSync('FFContractor.user.js','utf8');
-assert(source.includes('@version      0.9.10')&&source.includes("const VERSION = '0.9.10'"));
+assert(source.includes('@version      0.9.11')&&source.includes("const VERSION = '0.9.11'"));
 for(const tag of ['@updateURL','@downloadURL'])assert(new RegExp(tag+'\\s+https://raw.githubusercontent.com/E7t7t7/FFContractor/main/FFContractor.user.js').test(source));
 // Reproduce TornPDA UserscriptsProvider.adaptSource, including its global smart-quote rewrite.
-function pdaAdapt(text){return ('(function(){const PDA_storage=window.__pdaStorageFactory&&window.__pdaStorageFactory("fixture-only");'+text+'}());').replace(/[“”]/g,'"').replace(/[‘’]/g,"'");}
+function pdaAdapt(text){return ('if(!(window.__pdaOnce=window.__pdaOnce||{})["fixture-only"]){window.__pdaOnce["fixture-only"]=1;(function(){const PDA_storage=window.__pdaStorageFactory&&window.__pdaStorageFactory("fixture-only");'+text+'}());}').replace(/[“”]/g,'"').replace(/[‘’]/g,"'");}
 assert.throws(()=>new vm.Script(pdaAdapt("var label='Opens Torn"+String.fromCharCode(8217)+"s attack page';")),SyntaxError,'Regression fixture no longer models PDA quote rewriting');
 new vm.Script(source);new vm.Script(pdaAdapt(source));
 function harness(storage=new Map(),view={}){
@@ -34,7 +34,7 @@ function harness(storage=new Map(),view={}){
  "setup(x={}){apiKey=x.key||'0123456789ABCDEF';activateLedger();contracts=x.contracts||[];claims=x.claims||[];cap=x.cap??10;lastSync=Date.now();claimsCheckedAt=x.stale?Date.now()-60000:Date.now();busy=false;render=()=>{};panel={querySelectorAll:()=>[{getAttribute:()=>x.order||'ORDER-A',value:x.count||2}]};},",
  'state:()=>({claims,currentLedger,errorText,busy,pending:pending()}),loadPending:async()=>{pendingAll=await nativeGet(PENDING_STORAGE,{})}};'].join('\n');
  vm.runInNewContext(pdaAdapt(source.replace('// FF_TEST_EXPORT_POINT',expose)),context);
- return {test:context.test,context,storage,intervals,calls,respond:fn=>responder=fn,reinject:()=>vm.runInNewContext(pdaAdapt(source.replace('// FF_TEST_EXPORT_POINT',expose)),context)};
+ return {test:context.test,context,storage,intervals,calls,respond:fn=>responder=fn,reinject:()=>{if(context.__pdaOnce)delete context.__pdaOnce['fixture-only'];return vm.runInNewContext(pdaAdapt(source.replace('// FF_TEST_EXPORT_POINT',expose)),context)}};
 }
 (async()=>{
  for(const view of [{},{innerWidth:900,innerHeight:1400,visualViewport:{width:320,height:500,offsetLeft:120,offsetTop:200}},{innerWidth:260,innerHeight:300}]){
@@ -91,6 +91,11 @@ function harness(storage=new Map(),view={}){
  assert(t.state().pending,'interrupted mutation lost pending guard');
  const restart=harness(h.storage);restart.test.setup({contracts:[{order_number:'ORDER-A',slots_available:8}]});await restart.test.loadPending();
  await restart.test.claim('ORDER-A',true);assert.strictEqual(restart.calls.length,0,'restart repeated uncertain POST');
+ const native=harness(new Map(),{setTimeout:(fn,ms)=>setTimeout(fn,Math.min(ms,5)),clearTimeout});let checks=0,gets=0,nativePosts=0;
+ native.context.flutter_inappwebview={callHandler:async(name)=>{if(name==='PDA_handlersReady')return ++checks>=2;if(name==='PDA_httpGet'){gets++;return {status:200,responseText:'{}'}}if(name==='PDA_httpPost'){nativePosts++;throw Error('Synthetic interrupted native POST')}throw Error('Unexpected handler');}};
+ await native.test.sendHttp('GET','https://ffscouter.com/api/v1/check-key',{});assert.equal(gets,1);assert(checks>=2,'Native readiness was not retried');
+ try{await native.test.sendHttp('POST','https://ffscouter.com/api/v1/losses/seller/claim',{},'{}');}catch(_){}assert.equal(nativePosts,1);assert.equal(native.calls.length,0,'Native dispatch fell back to a duplicate SDK request');
+ console.log('PDA NATIVE READINESS PASSED: delayed native handlers, one GET, one interrupted POST and no fallback duplicate.');
  const rel=harness();rel.test.setup({claims:[{id:55,order_number:'REL',state:'active',slots_claimed:10,slots_delivered:2,target_player_id:3003,expires_at:Date.now()/1000+300}]});
  rel.respond((m,u)=>({status:200,responseText:JSON.stringify(m==='POST'?{success:true}:u.includes('/orders/')?{claims:[{id:55,state:'settling',slots_delivered:2,earnings:700000}]}:u.includes('/contracts')?{contracts:[],max_claim_slots:30}:{claims:[{id:55,state:'active',slots_delivered:0}]})}));
  await Promise.all([rel.test.complete(55),rel.test.complete(55)]);

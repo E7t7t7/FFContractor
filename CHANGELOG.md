@@ -1,3 +1,13 @@
+## v0.9.11 — TornPDA startup and complete mobile loop reliability
+
+- Fixed top-right startup entry remains visible after scrolling and recovers after DOM replacement, including early/document-start injection under the current TornPDA once-per-document wrapper.
+- Checks TornPDA's published native `PDA_handlersReady` handler before using its HTTP GET/POST handlers. A delayed readiness promise no longer strands all requests. Dispatched POSTs are never retried through a fallback transport.
+- Mirrors local settings/history writes and bounds native storage waits so a stalled storage bridge cannot indefinitely block navigation recovery. Existing user/session keys remain local; no credentials in source or diagnostics.
+- Serializes mobile worker requests and coalesces in-flight duplicates instead of silently discarding a medical/claim request while another handler runs.
+- Shared medical parser now reads a row's own quantity leaf; adjacent x10/Use text cannot turn a stack into one item.
+- Added actual generated-host/worker end-to-end fixture: two losses with repeated Pillow hits, healing, two unique receipts, final recovery and full document replacements. Also tested delayed native readiness/no duplicate POST, overlapping medical requests, current PDA wrapper and visible startup after deep scrolling.
+- All tests use synthetic pages/responses; no live fights/items/claims. Actual iPhone/TornPDA startup and live loop remain unverified. Update the existing remote script, then reload/reopen the Torn page; a native disabled-script setting cannot be overridden by JavaScript.
+
 ## v0.9.10 — Keep uncertain releases guarded during refresh
 
 - A reduced claim summary with missing/unknown state no longer clears a pending completion. Only an explicit ended provider state releases the guard.

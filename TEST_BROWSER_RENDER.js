@@ -14,7 +14,8 @@ const adapted=testSource.replace(/[“”]/g,'"').replace(/[‘’]/g,"'");
   await page.evaluate(adapted);
   assert(await page.locator('#ffcontractor-entry').isVisible(),'Inline entry not visible');
   const rect=await page.locator('#ffcontractor-entry').boundingBox();assert(rect.y>=0&&rect.y<100&&rect.width<=390,'Inline entry outside viewport');
-  assert((await page.locator('#ffcontractor-entry').innerText()).includes('0.9.10'));
+  assert((await page.locator('#ffcontractor-entry').innerText()).includes('0.9.11'));
+  await page.evaluate(()=>{document.body.style.minHeight='4000px';window.scrollTo(0,1800);});assert((await page.locator('#ffcontractor-entry').boundingBox()).y<60,'Entry scrolled out of the viewport');
   await page.locator('#ffcontractor-entry button').first().click();
   assert(await page.locator('#ffcontractor-panel').isVisible(),'Inline entry cannot open real panel');
   assert((await page.locator('#ffcontractor-panel').innerText()).includes('Add your FFScouter API key'));
@@ -40,6 +41,8 @@ const adapted=testSource.replace(/[“”]/g,'"').replace(/[‘’]/g,"'");
   await page.evaluate(adapted);
   assert(await page.locator('#ffcontractor-entry').isVisible(),'Startup failure removed the independent entry');
   assert((await page.locator('#ffcontractor-entry').innerText()).includes('startup failed'),'Failure remained silent');
+  const early=await browser.newPage({viewport:{width:390,height:844},isMobile:true});await early.route('**/*',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><body style="height:4000px">Early-injection fixture</body>'}));
+  await early.addInitScript({content:'if(!(window.__pdaOnce=window.__pdaOnce||{})["fixture"]){window.__pdaOnce["fixture"]=1;(function(){const PDA_storage=undefined;'+adapted+'})();}'});await early.goto('https://www.torn.com/index.php');await early.waitForSelector('#ffcontractor-entry');await early.evaluate(()=>scrollTo(0,1600));assert((await early.locator('#ffcontractor-entry').boundingBox()).y<60,'PDA v4 document-start entry not visible after scroll');await early.close();
   console.log('BROWSER RENDER PASSED: real mobile-sized DOM, visible inline entry/version, full panel opening, removal recovery and visible injected startup failure. No live Torn or API requests.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

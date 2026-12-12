@@ -24,3 +24,4 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: node TEST_BROWSER_RENDER.js
       - run: node TEST_MOBILE_NAVIGATION.js
+      - run: node TEST_MOBILE_FULL_CYCLE.js

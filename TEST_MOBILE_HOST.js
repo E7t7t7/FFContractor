@@ -46,5 +46,10 @@ const msg=(type,extra={})=>({type,profileId:'1',orderId:'ff-mobile-9',...extra})
  context.host.set(session());state.running=true;state.navigationUrl='https://evil.example/';events.pagehide({persisted:false});assert(!state.running,'Unexpected departure did not pause');
  let diagnostic='';context.VERSION='0.9.6';context.location={pathname:'/page.php'};context.navigator={clipboard:{writeText:async value=>diagnostic=value}};worker.diagnostics=()=>({stage:'fight',medicalOwner:1});
  await context.host.action('mobile-diagnostic');assert.equal(JSON.parse(diagnostic).worker.stage,'fight');assert(!diagnostic.includes('0123456789ABCDEF')&&!diagnostic.includes('fixture-seller'),'Diagnostic exposed a key');
+ context.host.set(session());state.running=true;response.profile={id:1,name:'Fixture',status:{state:'Okay'}};response.bars={energy:{current:100}};
+ const baseSend=context.sendHttp;let unlock,firstRead=true;context.sendHttp=async(...args)=>{if(firstRead){firstRead=false;await new Promise(resolve=>unlock=resolve);}return baseSend(...args);};
+ const queuedClaim=context.host.receive(msg('tc-loss-claim',{requestId:'queued-claim'}));await new Promise(resolve=>setImmediate(resolve));assert(unlock,'First host action did not enter API');
+ const queuedMedical=context.host.receive(med('tc-medical-plan',{requestId:'queued-medical'}));unlock();await Promise.all([queuedClaim,queuedMedical]);assert(packets.some(x=>x[0]==='medical'&&x[1]==='queued-medical'&&x[2].state==='Recovered'),'Concurrent medical request was silently dropped');context.sendHttp=baseSend;
+ console.log('MOBILE REQUEST QUEUE PASSED: overlapping claim and medical requests both receive replies, with serialized API processing.');
  console.log('MOBILE HOST PASSED: native claim grants, local receipt replay/quota, medical plan-authorize-verify, quantity/cooldown verification, no repeated medicine, account isolation, hospital race and drug rejection. Mocked only.');
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FFScouter Loss Desk - Torn PDA
 // @namespace    https://ffscouter.com/
-// @version      0.9.10
+// @version      0.9.11
 // @description  FFScouter loss contracts in a lightweight TornPDA chat panel, with payouts and GitHub updates.
 // @homepageURL  https://github.com/E7t7t7/FFContractor
 // @downloadURL  https://raw.githubusercontent.com/E7t7t7/FFContractor/main/FFContractor.user.js
@@ -19,11 +19,11 @@
 // Independent in-page entry point. No credentials or network during startup.
 (function(){
  'use strict';
- var version='0.9.10',old=window.__FFContractorBoot;
+ var version='0.9.11',old=window.__FFContractorBoot;
  if(old&&typeof old.dispose==='function')old.dispose();
  var stopped=false,failure='',stage='script entered',bar=document.createElement('div'),button=document.createElement('button'),info=document.createElement('button');
  bar.id='ffcontractor-entry';bar.setAttribute('data-ff-version',version);
- bar.style.cssText='all:initial!important;display:block!important;position:relative!important;clear:both!important;box-sizing:border-box!important;width:100%!important;min-height:38px!important;padding:5px 8px!important;background:#15374a!important;color:#fff!important;font:13px -apple-system,system-ui,sans-serif!important;z-index:2147483647!important;visibility:visible!important;opacity:1!important;';
+ bar.style.cssText='all:initial!important;display:block!important;position:fixed!important;top:6px!important;right:6px!important;left:auto!important;box-sizing:border-box!important;width:auto!important;max-width:calc(100vw - 12px)!important;min-height:38px!important;padding:5px 8px!important;background:#15374a!important;color:#fff!important;font:13px -apple-system,system-ui,sans-serif!important;z-index:2147483647!important;visibility:visible!important;opacity:1!important;';
  button.type=info.type='button';
  button.style.cssText=info.style.cssText='all:initial!important;display:inline-block!important;box-sizing:border-box!important;min-height:30px!important;padding:6px 10px!important;margin:0 5px 0 0!important;border:1px solid #73c3e4!important;border-radius:5px!important;background:#125a7b!important;color:white!important;font:bold 13px -apple-system,system-ui,sans-serif!important;cursor:pointer!important;';
  info.textContent='Startup info';
@@ -57,7 +57,7 @@ try {
   'use strict';
   // Keep v0.7's proven plain-DOM launcher bootstrap and reinjection pattern.
   // Position recoverability is handled independently of FFScouter API startup.
-  const VERSION = '0.9.10';
+  const VERSION = '0.9.11';
   const ROOT_URL = 'https://raw.githubusercontent.com/E7t7t7/FFContractor/main/FFContractor.user.js';
   const API = 'https://ffscouter.com/api/v1/losses/seller';
   const ID = 'ffcontractor-launcher';
@@ -264,9 +264,10 @@ try {
   function setSession(k) { try { sessionStorage.setItem(stateKey,k); } catch (_) {} }
   function getStore(k, fallback) { try { return localStorage.getItem(k) ? JSON.parse(localStorage.getItem(k)) : fallback; } catch (_) { return fallback; } }
   function setStore(k,v) { try { localStorage.setItem(k,JSON.stringify(v)); } catch (_) {} }
-  async function nativeGet(k, fallback) { try { if(typeof PDA_storage !== 'undefined' && PDA_storage.get) return await PDA_storage.get(k,fallback); } catch (_) {} return getStore(k,fallback); }
-  async function nativeSet(k,v) { try { if(typeof PDA_storage !== 'undefined' && PDA_storage.set) return await PDA_storage.set(k,v); } catch (_) {} setStore(k,v); }
-  async function nativeDelete(k) { try { if(typeof PDA_storage !== 'undefined' && PDA_storage.delete) return await PDA_storage.delete(k); } catch (_) {} try { localStorage.removeItem(k); } catch (_) {} }
+  async function boundedStorage(promise,fallback){let timer;try{return await Promise.race([Promise.resolve(promise),new Promise(resolve=>{timer=setTimeout(()=>resolve(fallback),2000)})]);}finally{clearTimeout(timer);}}
+  async function nativeGet(k,fallback){const cached=getStore(k,undefined);if(cached!==undefined)return cached;try{if(typeof PDA_storage!=='undefined'&&PDA_storage.get){const value=await boundedStorage(PDA_storage.get(k,fallback),fallback);if(value!==undefined)setStore(k,value);return value;}}catch(_){}return fallback;}
+  async function nativeSet(k,v){setStore(k,v);try{if(typeof PDA_storage!=='undefined'&&PDA_storage.set)await boundedStorage(PDA_storage.set(k,v),null);}catch(_){}}
+  async function nativeDelete(k){try{localStorage.removeItem(k);}catch(_){}try{if(typeof PDA_storage!=='undefined'&&PDA_storage.delete)await boundedStorage(PDA_storage.delete(k),null);}catch(_){}}
   function activateLedger() { const l = ledgerAll[hash(apiKey)]; currentLedger = l && typeof l === 'object' ? l : {claims:{},receipts:[]}; if (!currentLedger.claims) currentLedger.claims={}; if (!Array.isArray(currentLedger.receipts)) currentLedger.receipts=[]; }
   function saveLedger() { ledgerAll[hash(apiKey)]=currentLedger; return nativeSet(LEDGER_STORAGE,ledgerAll); }
   function paid(c) { return !c.payment_review_required && (c.payment_status === 'resolved' || Number(c.paid_at)>0); }
@@ -492,6 +493,16 @@ try {
     if(opened){render(); if(isKey(apiKey)&&Date.now()-lastSync>15000)void refresh();}
   }
   async function sendHttp(method,url,headers,body){
+    const bridge=window.flutter_inappwebview;
+    if(bridge&&typeof bridge.callHandler==='function'&&(method==='GET'||method==='POST')){
+      const end=Date.now()+8000;let ready=false;
+      while(Date.now()<end){try{ready=await boundedStorage(bridge.callHandler('PDA_handlersReady'),false);}catch(_){}if(ready===true)break;await new Promise(resolve=>setTimeout(resolve,100));}
+      if(!ready)throw Error('TornPDA native handlers are not ready. No HTTP request was sent. Reopen this page and retry.');
+      // Use TornPDA's own published HTTP handlers once, without depending on a
+      // stranded platform-ready promise. Never fall back/repeat a dispatched POST.
+      let timer;try{return await Promise.race([bridge.callHandler(method==='GET'?'PDA_httpGet':'PDA_httpPost',url,headers||{},...(method==='POST'?[body]:[])),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Native HTTP reply timed out. Refresh to reconcile; do not repeat a reservation.')),25000)})]);}finally{clearTimeout(timer);}
+    }
+
     if(method==='GET'&&typeof PDA_httpGet==='function')return await PDA_httpGet(url,headers);
     if(method==='POST'&&typeof PDA_httpPost==='function')return await PDA_httpPost(url,headers,body);
     if(typeof GM_xmlhttpRequest==='function')return await new Promise((resolve,reject)=>GM_xmlhttpRequest({method,url,headers,data:body,timeout:25000,onload:resolve,onerror:()=>reject(Error('Connection interrupted; refresh claims before retrying.')),ontimeout:()=>reject(Error('Request timed out; refresh claims before retrying.'))}));

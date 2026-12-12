@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FFScouter Loss Desk - Torn PDA
 // @namespace    https://ffscouter.com/
-// @version      0.9.10
+// @version      0.9.11
 // @description  FFScouter loss contracts in a lightweight TornPDA chat panel, with payouts and GitHub updates.
 // @homepageURL  https://github.com/E7t7t7/FFContractor
 // @downloadURL  https://raw.githubusercontent.com/E7t7t7/FFContractor/main/FFContractor.user.js
@@ -142,13 +142,13 @@
 // Independent in-page entry point. No credentials or network during startup.
 (function () {
     'use strict';
-    var version = '0.9.10', old = window.__FFContractorBoot;
+    var version = '0.9.11', old = window.__FFContractorBoot;
     if (old && typeof old.dispose === 'function')
         old.dispose();
     var stopped = false, failure = '', stage = 'script entered', bar = document.createElement('div'), button = document.createElement('button'), info = document.createElement('button');
     bar.id = 'ffcontractor-entry';
     bar.setAttribute('data-ff-version', version);
-    bar.style.cssText = 'all:initial!important;display:block!important;position:relative!important;clear:both!important;box-sizing:border-box!important;width:100%!important;min-height:38px!important;padding:5px 8px!important;background:#15374a!important;color:#fff!important;font:13px -apple-system,system-ui,sans-serif!important;z-index:2147483647!important;visibility:visible!important;opacity:1!important;';
+    bar.style.cssText = 'all:initial!important;display:block!important;position:fixed!important;top:6px!important;right:6px!important;left:auto!important;box-sizing:border-box!important;width:auto!important;max-width:calc(100vw - 12px)!important;min-height:38px!important;padding:5px 8px!important;background:#15374a!important;color:#fff!important;font:13px -apple-system,system-ui,sans-serif!important;z-index:2147483647!important;visibility:visible!important;opacity:1!important;';
     button.type = info.type = 'button';
     button.style.cssText = info.style.cssText = 'all:initial!important;display:inline-block!important;box-sizing:border-box!important;min-height:30px!important;padding:6px 10px!important;margin:0 5px 0 0!important;border:1px solid #73c3e4!important;border-radius:5px!important;background:#125a7b!important;color:white!important;font:bold 13px -apple-system,system-ui,sans-serif!important;cursor:pointer!important;';
     info.textContent = 'Startup info';
@@ -194,7 +194,7 @@ try {
         var _a;
         // Keep v0.7's proven plain-DOM launcher bootstrap and reinjection pattern.
         // Position recoverability is handled independently of FFScouter API startup.
-        const VERSION = '0.9.10';
+        const VERSION = '0.9.11';
         const ROOT_URL = 'https://raw.githubusercontent.com/E7t7t7/FFContractor/main/FFContractor.user.js';
         const API = 'https://ffscouter.com/api/v1/losses/seller';
         const ID = 'ffcontractor-launcher';
@@ -499,22 +499,33 @@ try {
             localStorage.setItem(k, JSON.stringify(v));
         }
         catch (_) { } }
-        async function nativeGet(k, fallback) { try {
-            if (typeof PDA_storage !== 'undefined' && PDA_storage.get)
-                return await PDA_storage.get(k, fallback);
+        async function boundedStorage(promise, fallback) { let timer; try {
+            return await Promise.race([Promise.resolve(promise), new Promise(resolve => { timer = setTimeout(() => resolve(fallback), 2000); })]);
         }
-        catch (_) { } return getStore(k, fallback); }
-        async function nativeSet(k, v) { try {
+        finally {
+            clearTimeout(timer);
+        } }
+        async function nativeGet(k, fallback) { const cached = getStore(k, undefined); if (cached !== undefined)
+            return cached; try {
+            if (typeof PDA_storage !== 'undefined' && PDA_storage.get) {
+                const value = await boundedStorage(PDA_storage.get(k, fallback), fallback);
+                if (value !== undefined)
+                    setStore(k, value);
+                return value;
+            }
+        }
+        catch (_) { } return fallback; }
+        async function nativeSet(k, v) { setStore(k, v); try {
             if (typeof PDA_storage !== 'undefined' && PDA_storage.set)
-                return await PDA_storage.set(k, v);
+                await boundedStorage(PDA_storage.set(k, v), null);
         }
-        catch (_) { } setStore(k, v); }
+        catch (_) { } }
         async function nativeDelete(k) { try {
-            if (typeof PDA_storage !== 'undefined' && PDA_storage.delete)
-                return await PDA_storage.delete(k);
+            localStorage.removeItem(k);
         }
         catch (_) { } try {
-            localStorage.removeItem(k);
+            if (typeof PDA_storage !== 'undefined' && PDA_storage.delete)
+                await boundedStorage(PDA_storage.delete(k), null);
         }
         catch (_) { } }
         function activateLedger() { const l = ledgerAll[hash(apiKey)]; currentLedger = l && typeof l === 'object' ? l : { claims: {}, receipts: [] }; if (!currentLedger.claims)
@@ -805,6 +816,31 @@ try {
             }
         }
         async function sendHttp(method, url, headers, body) {
+            const bridge = window.flutter_inappwebview;
+            if (bridge && typeof bridge.callHandler === 'function' && (method === 'GET' || method === 'POST')) {
+                const end = Date.now() + 8000;
+                let ready = false;
+                while (Date.now() < end) {
+                    try {
+                        ready = await boundedStorage(bridge.callHandler('PDA_handlersReady'), false);
+                    }
+                    catch (_) { }
+                    if (ready === true)
+                        break;
+                    await new Promise(resolve => setTimeout(resolve, 100));
+                }
+                if (!ready)
+                    throw Error('TornPDA native handlers are not ready. No HTTP request was sent. Reopen this page and retry.');
+                // Use TornPDA's own published HTTP handlers once, without depending on a
+                // stranded platform-ready promise. Never fall back/repeat a dispatched POST.
+                let timer;
+                try {
+                    return await Promise.race([bridge.callHandler(method === 'GET' ? 'PDA_httpGet' : 'PDA_httpPost', url, headers || {}, ...(method === 'POST' ? [body] : [])), new Promise((_, reject) => { timer = setTimeout(() => reject(Error('Native HTTP reply timed out. Refresh to reconcile; do not repeat a reservation.')), 25000); })]);
+                }
+                finally {
+                    clearTimeout(timer);
+                }
+            }
             if (method === 'GET' && typeof PDA_httpGet === 'function')
                 return await PDA_httpGet(url, headers);
             if (method === 'POST' && typeof PDA_httpPost === 'function')
@@ -1486,7 +1522,21 @@ try {
             var _a, _b;
             return mobile && mobile.seller === hash(apiKey) && m.profileId === String(mobile.owner) && m.orderId === 'ff-mobile-' + mobile.remoteId && (!m.targetId || Number(m.targetId) === mobile.target) && Number((_b = (_a = mobileWorker()) === null || _a === void 0 ? void 0 : _a.getState()) === null || _b === void 0 ? void 0 : _b.targetId) === mobile.target && (!m.medicalSession || m.medicalSession === mobile.medicalSession);
         }
-        async function mobileReceive(m) {
+        let mobileMessages = Promise.resolve();
+        const mobileQueued = new Set();
+        function mobileReceive(m) {
+            const passive = ['tc-loss-status', 'tc-loss-finished', 'tc-loss-abandon'].includes(m.type);
+            if (passive)
+                return mobileReceiveOne(m);
+            const key = m.type + '|' + String(m.requestId || m.claimId || '');
+            if (mobileQueued.has(key))
+                return mobileMessages;
+            mobileQueued.add(key);
+            const task = mobileMessages.then(() => mobileReceiveOne(m));
+            mobileMessages = task.catch(error => mobilePause(String((error === null || error === void 0 ? void 0 : error.message) || 'Mobile host request failed'))).finally(() => mobileQueued.delete(key));
+            return mobileMessages;
+        }
+        async function mobileReceiveOne(m) {
             var _a, _b, _c, _d, _e, _f, _g, _h, _j;
             if (m.type === 'tc-loss-status') {
                 if (mobile && m.profileId !== String(mobile.owner))
@@ -1520,7 +1570,7 @@ try {
                 return;
             }
             if (mobileBusy)
-                return;
+                throw Error("Mobile action overlap. No additional action authorized.");
             mobileBusy = true;
             try {
                 const worker = mobileWorker();
@@ -2091,6 +2141,13 @@ try {
                     var _a;
                     const row = medicalRow(id);
                     if (!row)
+                        return null;
+                    // Inline quantity spans can touch the Use label in innerText ("x10Use").
+                    // Read the item's own visible quantity leaf before flattening the whole row.
+                    const quantities = new Set(Array.from(row.querySelectorAll('span,strong,b,div')).filter(n => { var _a; return visible(n) && !((_a = n.children) === null || _a === void 0 ? void 0 : _a.length); }).map(n => clean(n.textContent).match(/^[x×]\s*(\d+)$/i)).filter(Boolean).map(m => Number(m[1])));
+                    if (quantities.size === 1)
+                        return [...quantities][0];
+                    if (quantities.size > 1)
                         return null;
                     const text = clean(row.innerText || row.textContent).replace(/\s*:\s*/g, ':'), name = medicalNames[id].replace(/\s*:\s*/g, ':').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
                     const m = text.match(new RegExp('(?:^|\\s)[x×]\\s*(\\d+)\\s*' + name + '(?=\\s|$)', 'i')) || text.match(new RegExp(name + '\\s*[x×]\\s*(\\d+)\\b', 'i'));

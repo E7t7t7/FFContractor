@@ -40,12 +40,20 @@ async function mobileClaimCheck(force=false){
 function mobileContext(m){
  return mobile&&mobile.seller===hash(apiKey)&&m.profileId===String(mobile.owner)&&m.orderId==='ff-mobile-'+mobile.remoteId&&(!m.targetId||Number(m.targetId)===mobile.target)&&Number(mobileWorker()?.getState()?.targetId)===mobile.target&&(!m.medicalSession||m.medicalSession===mobile.medicalSession);
 }
-async function mobileReceive(m){
+let mobileMessages=Promise.resolve();const mobileQueued=new Set();
+function mobileReceive(m){
+ const passive=['tc-loss-status','tc-loss-finished','tc-loss-abandon'].includes(m.type);
+ if(passive)return mobileReceiveOne(m);
+ const key=m.type+'|'+String(m.requestId||m.claimId||'');if(mobileQueued.has(key))return mobileMessages;
+ mobileQueued.add(key);const task=mobileMessages.then(()=>mobileReceiveOne(m));
+ mobileMessages=task.catch(error=>mobilePause(String(error?.message||'Mobile host request failed'))).finally(()=>mobileQueued.delete(key));return mobileMessages;
+}
+async function mobileReceiveOne(m){
  if(m.type==='tc-loss-status'){if(mobile&&m.profileId!==String(mobile.owner))return;if(mobile&&m.running&&!document.hidden&&Date.now()-Number(mobile.seenAt||0)>1000){mobile.seenAt=Date.now();mobileSave();}const next=m.status||m.stage;if(next!==mobileStatus){mobileStatus=next;if(opened&&tab==='Mobile Session')render();}return;}
  if(m.type==='tc-loss-finished'){if(mobile){mobile.note='Session complete. Refresh FFScouter to reconcile provider progress; completion/payment remain provider-controlled.';mobileSave();}return;}
  if(!mobileContext(m))return;
  if(m.type==='tc-loss-abandon'){if(mobile.lease?.id===m.claimId){mobile.lease=null;mobileSave();}return;}
- if(mobileBusy)return;mobileBusy=true;
+ if(mobileBusy)throw Error("Mobile action overlap. No additional action authorized.");mobileBusy=true;
  try{
   const worker=mobileWorker();
   if(m.type==='tc-loss-claim'){
